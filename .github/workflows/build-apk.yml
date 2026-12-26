@@ -3,52 +3,53 @@ name: Build Cinema HD 2.0 APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract project
-        run: |
-          ls -la
-          unzip -q CinemaHD2_Android_Project.zip -d project
-          ls -la project
-
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - - name: Setup Android SDK
-  uses: android-actions/setup-android@v3
-  with:
-    packages: |
-      platform-tools
-      platforms;android-35
-      build-tools;35.0.0
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+
+      - name: Extract Android project
+        run: |
+          unzip -q CinemaHD2_Android_Project.zip -d project
+          ls -la project
 
       - name: Build APK
         working-directory: project
-        run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug
-          else
-            gradle assembleDebug
-          fi
+        run: gradle assembleDebug
 
-      - name: Save APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: CinemaHD2-APK
           path: project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
