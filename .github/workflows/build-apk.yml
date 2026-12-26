@@ -24,46 +24,64 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
-      - name: Setup Gradle 8.9
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
 
-      - name: Setup Android SDK
+      - name: Install Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Check project ZIP
+      - name: Check ZIP file
         run: |
-          test -f CinemaHD2_Android_Project.zip
+          if [ ! -f CinemaHD2_Android_Project.zip ]; then
+            echo "ERROR: Project ZIP file not found!"
+            exit 1
+          fi
           unzip -l CinemaHD2_Android_Project.zip
 
-      - name: Extract project
+      - name: Extract Android project
         run: |
           mkdir -p project
           unzip -q CinemaHD2_Android_Project.zip -d project
+
           PROJECT_DIR=$(find project -name settings.gradle.kts -printf '%h\n' | head -n 1)
+
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle.kts not found in ZIP"
+            echo "ERROR: settings.gradle.kts not found!"
+            find project -maxdepth 4 -type f
             exit 1
           fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project found at: $PROJECT_DIR"
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug --stacktrace
+          gradle assembleDebug --stacktrace --info 2>&1 | tee "$GITHUB_WORKSPACE/build-log.txt"
+          test -f app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: CinemaHD2-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Upload Error Log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CinemaHD2-Build-Error-Log
+          path: build-log.txt
+          if-no-files-found: ignore
           
